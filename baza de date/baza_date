@@ -1,0 +1,100 @@
+import sqlite3
+from datetime import datetime
+
+# Conectare la baza de date (sau creare dacă nu există)
+conn = sqlite3.connect('transport.db')
+cursor = conn.cursor()
+
+# Tabel MASINI
+cursor.execute('''
+CREATE TABLE IF NOT EXISTS MASINI (
+    id_masina INTEGER PRIMARY KEY AUTOINCREMENT,
+    model TEXT NOT NULL,
+    numar_inmatriculare TEXT UNIQUE NOT NULL,
+    tip_combustibil TEXT,
+    RCA TEXT,
+    CASCO TEXT,
+    ITP TEXT
+)
+''')
+
+# Tabel SOFERI
+cursor.execute('''
+CREATE TABLE IF NOT EXISTS SOFERI (
+    id_sofer INTEGER PRIMARY KEY AUTOINCREMENT,
+    nume_prenume TEXT NOT NULL,
+    functie TEXT
+)
+''')
+
+# Tabel FOIAE_PARCURS
+cursor.execute('''
+CREATE TABLE IF NOT EXISTS FOIAE_PARCURS (
+    id_foaie_parcurs INTEGER PRIMARY KEY AUTOINCREMENT,    
+    nume_prenume TEXT NOT NULL,
+    nume_prenume_s2 TEXT NOT NULL,
+    nume_prenume_s3 TEXT NOT NULL,
+    numar_inmatriculare TEXT NOT NULL,
+    data_plecare DATE NOT NULL,
+    ora_plecare TIME,
+    data_sosire DATE,
+    ora_sosire TIME,
+    ruta TEXT,
+    scop_deplasare TEXT,
+    observatii TEXT,
+    FOREIGN KEY (numar_inmatriculare) REFERENCES MASINI(numar_inmatriculare),
+    FOREIGN KEY (nume_prenume) REFERENCES SOFERI(nume_prenume),
+    FOREIGN KEY (nume_prenume_s2) REFERENCES SOFERI(nume_prenume),
+    FOREIGN KEY (nume_prenume_s3) REFERENCES SOFERI(nume_prenume)
+)
+''')
+
+# Tabel DECONT_CHELTUIELI
+cursor.execute('''
+CREATE TABLE IF NOT EXISTS DECONT_CHELTUIELI (
+    id_decont INTEGER PRIMARY KEY AUTOINCREMENT,
+    nume_prenume TEXT NOT NULL,
+    functia TEXT,
+    id_foaie INTEGER NOT NULL,
+    data_decont DATE NOT NULL,
+    data_plecare DATE NOT NULL,
+    data_sosire DATE NOT NULL,
+    suma REAL NOT NULL,
+    metoda_plata TEXT NOT NULL,
+    id_cheltuiala INTEGER,
+    felul_actului_emitent TEXT,
+    nr_data_act TEXT,
+    suma_cheltuiala REAL,
+    moneda TEXT DEFAULT 'RON',
+    FOREIGN KEY (id_foaie) REFERENCES FOIAE_PARCURS(id_foaie_parcurs),
+    FOREIGN KEY (nume_prenume) REFERENCES SOFERI(nume_prenume),
+    FOREIGN KEY (functia) REFERENCES SOFERI(functia)
+)
+''')
+
+# Tabel DISPOZITIE_PLATA
+cursor.execute('''
+CREATE TABLE IF NOT EXISTS DISPOZITIE_PLATA (
+    id_dispozitie INTEGER PRIMARY KEY AUTOINCREMENT,
+    data_emitere DATE NOT NULL,
+    nume_prenume TEXT NOT NULL,
+    functia TEXT NOT NULL,
+    suma_totala REAL NOT NULL,
+    moneda TEXT DEFAULT 'RON',
+    scopul_i_p TEXT NOT NULL,
+    FOREIGN KEY (nume_prenume) REFERENCES SOFERI(nume_prenume),
+    FOREIGN KEY (functia) REFERENCES SOFERI(functia)
+)
+''')
+
+# Salvare modificări și închidere conexiune
+conn.commit()
+print("Baza de date a fost creată cu succes!")
+print("Tabele create: MASINI, SOFERI, FOIAE_PARCURS, DECONT_CHELTUIELI, DISPOZITIE_PLATA")
+
+# Afișare structura tabelelor
+cursor.execute("SELECT name FROM sqlite_master WHERE type='table'")
+tables = cursor.fetchall()
+print(f"\nTabele în baza de date: {[table[0] for table in tables]}")
+
+conn.close()

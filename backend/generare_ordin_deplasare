@@ -1,0 +1,124 @@
+from docx import Document
+from datetime import datetime
+import os
+
+def inlocuieste_placeholder_in_paragraf(paragraph, placeholders):
+    """
+    Înlocuiește placeholdere în paragraf păstrând formatarea
+    """
+    for key, value in placeholders.items():
+        if key in paragraph.text:
+            for run in paragraph.runs:
+                if key in run.text:
+                    run.text = run.text.replace(key, str(value))
+
+def inlocuieste_placeholder_in_tabel(table, placeholders):
+    """
+    Înlocuiește placeholdere în toate celulele tabelului
+    """
+    for row in table.rows:
+        for cell in row.cells:
+            for paragraph in cell.paragraphs:
+                inlocuieste_placeholder_in_paragraf(paragraph, placeholders)
+
+def genereaza_ordin_deplasare(template_path, output_path, **date_frontend):
+    """
+    Generează ordin de deplasare completând template-ul cu date din frontend
+    
+    Parametri:
+    - template_path: calea către template-ul Word (ordin_de_deplasare_delegatie.docx)
+    - output_path: calea unde se salvează documentul completat
+    - **date_frontend: dicționar cu date primite din frontend
+    
+    Placeholdere din document:
+    - {{DENUMIRE_SOCIETATE}} - denumirea societății
+    - {{ADRESA_SOCIETATE}} - adresa societății
+    - {{CAPITAL_SOCIETATE}} - capitalul social
+    - {{C_F_SOCIETATE}} - codul fiscal (CIF/CUI)
+    - {{R_C_SOCIETATE}} - nr. de înregistrare la Registrul Comerțului
+    - {{TELEFON_SOCIETATE}} - telefon societate
+    - {{NR_ORDIN}} - numărul ordinului
+    - {{DATA_DEC}} - data emiterii (declarației)
+    - {{NUME_SOFER}} - numele și prenumele șoferului
+    - {{FUNCTIA}} - funcția persoanei
+    - {{RUTA}} - ruta/destinația deplasării
+    - {{SCOP}} - scopul deplasării
+    - {{DATA_START}} - data de plecare
+    - {{DATA_STOP}} - data de întoarcere
+    - {{SUMA_TOTALA}} - suma totală alocată
+    """
+    # Verificare existență template
+    if not os.path.exists(template_path):
+        raise FileNotFoundError(f"Template-ul '{template_path}' nu a fost găsit!")
+    
+    # Deschidere document template
+    doc = Document(template_path)
+    
+    # Creează dicționar placeholdere cu {{ }}
+    placeholders = {}
+    for key, value in date_frontend.items():
+        placeholder_key = '{{' + key + '}}'
+        placeholders[placeholder_key] = value if value else ''
+    
+    # Înlocuire placeholdere în paragrafe
+    for paragraph in doc.paragraphs:
+        inlocuieste_placeholder_in_paragraf(paragraph, placeholders)
+    
+    # Înlocuire placeholdere în tabele
+    for table in doc.tables:
+        inlocuieste_placeholder_in_tabel(table, placeholders)
+    
+    # Înlocuire placeholdere în header și footer
+    for section in doc.sections:
+        # Header
+        header = section.header
+        for paragraph in header.paragraphs:
+            inlocuieste_placeholder_in_paragraf(paragraph, placeholders)
+        for table in header.tables:
+            inlocuieste_placeholder_in_tabel(table, placeholders)
+        
+        # Footer
+        footer = section.footer
+        for paragraph in footer.paragraphs:
+            inlocuieste_placeholder_in_paragraf(paragraph, placeholders)
+        for table in footer.tables:
+            inlocuieste_placeholder_in_tabel(table, placeholders)
+    
+    # Salvare document
+    doc.save(output_path)
+    print(f'Ordinul de deplasare "{output_path}" a fost generat cu succes!')
+    return output_path
+
+# Exemplu de utilizare - simulează date primite din frontend
+if __name__ == '__main__':
+    # Date simulate din frontend - EXACT ca în template
+    date_din_frontend = {
+        'DENUMIRE_SOCIETATE': 'SC TRANSPORT SRL',
+        'ADRESA_SOCIETATE': 'Str. Exemplu nr. 123, București, Sector 1',
+        'CAPITAL_SOCIETATE': '200.000 RON',
+        'C_F_SOCIETATE': 'RO12345678',
+        'R_C_SOCIETATE': 'J40/1234/2020',
+        'TELEFON_SOCIETATE': '0712345678',
+        'NR_ORDIN': '001/2026',
+        'DATA_DEC': '04.01.2026',
+        'NUME_SOFER': 'Ion Popescu',
+        'FUNCTIA': 'Șofer',
+        'RUTA': 'București - Brașov - Cluj - București',
+        'SCOP': 'Transport marfă și livrări clienți',
+        'DATA_START': '05.01.2026',
+        'DATA_STOP': '07.01.2026',
+        'SUMA_TOTALA': '1.500 RON'
+    }
+    
+    # Calea către template
+    template = 'ordin_de_deplasare_delegatie.docx'
+    
+    # Calea pentru documentul generat
+    output = f'Ordin_Deplasare_{date_din_frontend["NR_ORDIN"].replace("/", "_")}_{datetime.now().strftime("%Y%m%d_%H%M%S")}.docx'
+    
+    # Generare document
+    genereaza_ordin_deplasare(
+        template_path=template,
+        output_path=output,
+        **date_din_frontend
+    )

@@ -1,0 +1,111 @@
+from docx import Document
+from datetime import datetime
+import os
+
+def inlocuieste_placeholder_in_paragraf(paragraph, placeholders):
+    """
+    Înlocuiește placeholdere în paragraf păstrând formatarea
+    """
+    for key, value in placeholders.items():
+        if key in paragraph.text:
+            for run in paragraph.runs:
+                if key in run.text:
+                    run.text = run.text.replace(key, str(value))
+
+def inlocuieste_placeholder_in_tabel(table, placeholders):
+    """
+    Înlocuiește placeholdere în toate celulele tabelului
+    """
+    for row in table.rows:
+        for cell in row.cells:
+            for paragraph in cell.paragraphs:
+                inlocuieste_placeholder_in_paragraf(paragraph, placeholders)
+
+def genereaza_dispozitie_plata(template_path='dispozitie_plata.docx', **date_frontend):
+    """
+    Generează dispoziție de plată completând template-ul cu date din frontend
+    
+    Parametri:
+    - template_path: calea către template-ul Word (dispozitie_plata.docx)
+    - **date_frontend: dicționar cu date primite din frontend
+    
+    Placeholdere din document:
+    - {{DENUMIRE_SOCIETATE}} - denumirea societății
+    - {{ADRESA_SOCIETATE}} - adresa societății
+    - {{CAPITAL_SOCIETATE}} - capitalul social
+    - {{C_F_SOCIETATE}} - CIF/CUI
+    - {{R_C_SOCIETATE}} - nr. Registrul Comerțului
+    - {{TELEFON_SOCIETATE}} - telefon societate
+    - {{nr_disp}} - numărul dispoziției
+    - {{data_disp}} - data dispoziției
+    - {{functia}} - funcția persoanei
+    - {{suma_cifre}} - suma în cifre
+    - {{suma_litere}} - suma în litere
+    - {{scop_incasare}} - scopul încasării/plății
+    """
+    # Verificare existență template
+    if not os.path.exists(template_path):
+        raise FileNotFoundError(f"Template-ul '{template_path}' nu a fost găsit!")
+    
+    # Deschidere document template
+    doc = Document(template_path)
+    
+    # Creează dicționar placeholdere cu {{ }}
+    placeholders = {}
+    for key, value in date_frontend.items():
+        placeholder_key = '{{' + key + '}}'
+        placeholders[placeholder_key] = value if value else ''
+    
+    # Înlocuire placeholdere în paragrafe
+    for paragraph in doc.paragraphs:
+        inlocuieste_placeholder_in_paragraf(paragraph, placeholders)
+    
+    # Înlocuire placeholdere în tabele
+    for table in doc.tables:
+        inlocuieste_placeholder_in_tabel(table, placeholders)
+    
+    # Înlocuire placeholdere în header și footer
+    for section in doc.sections:
+        # Header
+        header = section.header
+        for paragraph in header.paragraphs:
+            inlocuieste_placeholder_in_paragraf(paragraph, placeholders)
+        for table in header.tables:
+            inlocuieste_placeholder_in_tabel(table, placeholders)
+        
+        # Footer
+        footer = section.footer
+        for paragraph in footer.paragraphs:
+            inlocuieste_placeholder_in_paragraf(paragraph, placeholders)
+        for table in footer.tables:
+            inlocuieste_placeholder_in_tabel(table, placeholders)
+    
+    # Generare nume fișier: dispozitie_plata_nr_disp.docx
+    nr_disp_safe = date_frontend.get('nr_disp', 'X').replace('/', '_').replace('\\', '_')
+    output_path = f'dispozitie_plata_{nr_disp_safe}.docx'
+    
+    # Salvare document
+    doc.save(output_path)
+    print(f'Dispoziția de plată "{output_path}" a fost generată cu succes!')
+    return output_path
+
+# Exemplu de utilizare - simulează date primite din frontend
+if __name__ == '__main__':
+    # Date simulate din frontend
+    date_din_frontend = {
+        'DENUMIRE_SOCIETATE': 'SC TRANSPORT SRL',
+        'ADRESA_SOCIETATE': 'Str. Exemplu nr. 123, București, Sector 1',
+        'CAPITAL_SOCIETATE': '200.000 RON',
+        'C_F_SOCIETATE': 'RO12345678',
+        'R_C_SOCIETATE': 'J40/1234/2020',
+        'TELEFON_SOCIETATE': '0712345678',
+        'nr_disp': '005/2026',
+        'data_disp': '04.01.2026',
+        'functia': 'Șofer',
+        'suma_cifre': '1.500,00',
+        'suma_litere': 'o mie cinci sute lei',
+        'scop_incasare': 'Deplasare București - Cluj pentru transport marfă'
+    }
+    
+    # Generare document
+    genereaza_dispozitie_plata(**date_din_frontend)

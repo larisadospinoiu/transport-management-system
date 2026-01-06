@@ -1,0 +1,96 @@
+from docx import Document
+from datetime import datetime
+import os
+
+def inlocuieste_placeholder_in_paragraf(paragraph, placeholders):
+    """
+    Înlocuiește placeholdere în paragraf păstrând formatarea
+    """
+    for key, value in placeholders.items():
+        if key in paragraph.text:
+            for run in paragraph.runs:
+                if key in run.text:
+                    run.text = run.text.replace(key, str(value))
+
+def inlocuieste_placeholder_in_tabel(table, placeholders):
+    """
+    Înlocuiește placeholdere în toate celulele tabelului
+    """
+    for row in table.rows:
+        for cell in row.cells:
+            for paragraph in cell.paragraphs:
+                inlocuieste_placeholder_in_paragraf(paragraph, placeholders)
+
+def completeaza_foaie_parcurs(template_path, output_path, **kwargs):
+    """
+    Completează foaia de parcurs MATCA înlocuind placeholdere
+    
+    Parametri:
+    - template_path: calea către template-ul Word
+    - output_path: calea unde se salvează documentul completat
+    - **kwargs: dicționar cu placeholdere și valorile lor
+    
+    Placeholdere disponibile:
+    - {{numar_inmatriculare}}
+    - {{seria}}
+    - {{nr_foaie}}
+    - {{sofer1}}
+    - {{sofer2}}
+    - {{taxator1}}
+    - {{taxator2}}
+    - {{data_emiterii}}
+    - {{luna}}
+    - {{ziua}}
+    - {{ora}}
+    - etc.
+    """
+    # Verificare existență template
+    if not os.path.exists(template_path):
+        raise FileNotFoundError(f"Template-ul '{template_path}' nu a fost găsit!")
+    
+    # Deschidere document
+    doc = Document(template_path)
+    
+    # Creează dicționar placeholdere cu {{ }}
+    placeholders = {}
+    for key, value in kwargs.items():
+        placeholder_key = '{{' + key + '}}'
+        placeholders[placeholder_key] = value if value else ''
+    
+    # Înlocuire placeholdere în paragrafe
+    for paragraph in doc.paragraphs:
+        inlocuieste_placeholder_in_paragraf(paragraph, placeholders)
+    
+    # Înlocuire placeholdere în tabele
+    for table in doc.tables:
+        inlocuieste_placeholder_in_tabel(table, placeholders)
+    
+    # Salvare document
+    doc.save(output_path)
+    print(f'Documentul "{output_path}" a fost completat cu succes!')
+    return output_path
+
+# Exemplu de utilizare
+if __name__ == '__main__':
+    # Calea către template
+    template = 'Foaie_Parcurs_MATCA.docx'
+    
+    # Calea pentru documentul completat
+    output = f'Foaie_Parcurs_Completata_{datetime.now().strftime("%Y%m%d_%H%M%S")}.docx'
+    
+    # Completare foaie de parcurs
+    completeaza_foaie_parcurs(
+        template_path=template,
+        output_path=output,
+        numar_inmatriculare='B-123-ABC',
+        seria='AB',
+        nr_foaie='001/2026',
+        sofer1='Ion Popescu',
+        sofer2='Maria Ionescu',
+        taxator1='Gheorghe Vasilescu',
+        taxator2='Elena Popa',
+        data_emiterii='04.01.2026',
+        luna='01',
+        ziua='04',
+        ora='08:00'
+    )

@@ -1,0 +1,259 @@
+from docx import Document
+from datetime import datetime
+import os
+
+def numar_in_text_fara_spatii(numar_str):
+    """
+    Convertește un număr în text românesc fără spații, cu VIRGULA pentru separator zecimal
+    Exemplu: 12.05 → DOISPREZECEVIRGULAZEROCINCI
+    """
+    # Dicționare pentru conversie
+    unitati = ['', 'UNU', 'DOI', 'TREI', 'PATRU', 'CINCI', 'SASE', 'SAPTE', 'OPT', 'NOUA']
+    zeci_speciale = ['ZECE', 'UNSPREZECE', 'DOISPREZECE', 'TREISPREZECE', 'PAISPREZECE',
+                     'CINCISPREZECE', 'SAISPREZECE', 'SAPTESPREZECE', 'OPTSPREZECE', 'NOUASPREZECE']
+    zeci = ['', '', 'DOUAZECI', 'TREIZECI', 'PATRUZECI', 'CINCIZECI', 'SAIZECI', 'SAPTEZECI', 'OPTZECI', 'NOUAZECI']
+    sute = ['', 'OSUTA', 'DOUASUTE', 'TREISUTE', 'PATRUSUTE', 'CINCISUTE', 'SASESUTE', 'SAPTESUTE', 'OPTSUTE', 'NOUASUTE']
+    
+    def sub_o_mie(n):
+        """Convertește un număr sub 1000 în text"""
+        if n == 0:
+            return 'ZERO'
+        
+        rezultat = []
+        
+        # Sute
+        if n >= 100:
+            rezultat.append(sute[n // 100])
+            n = n % 100
+        
+        # Zeci și unități
+        if 10 <= n < 20:
+            rezultat.append(zeci_speciale[n - 10])
+        else:
+            if n >= 20:
+                rezultat.append(zeci[n // 10])
+                n = n % 10
+            if n > 0:
+                rezultat.append(unitati[n])
+        
+        return ''.join(rezultat)
+    
+    def numar_intreg_in_text(n):
+        """Convertește un număr întreg în text"""
+        if n == 0:
+            return 'ZERO'
+        
+        rezultat = []
+        
+        # Milioane
+        if n >= 1000000:
+            milioane = n // 1000000
+            if milioane == 1:
+                rezultat.append('UNMILION')
+            else:
+                rezultat.append(sub_o_mie(milioane) + 'MILIOANE')
+            n = n % 1000000
+        
+        # Mii
+        if n >= 1000:
+            mii = n // 1000
+            if mii == 1:
+                rezultat.append('OMIE')
+            else:
+                rezultat.append(sub_o_mie(mii) + 'MII')
+            n = n % 1000
+        
+        # Sub o mie
+        if n > 0:
+            rezultat.append(sub_o_mie(n))
+        
+        return ''.join(rezultat)
+    
+    # Curățare și procesare număr
+    numar_str = str(numar_str).strip().replace(',', '.')
+    
+    # Separare parte întreagă și zecimală
+    if '.' in numar_str:
+        parte_intreaga, parte_zecimala = numar_str.split('.')
+    else:
+        parte_intreaga = numar_str
+        parte_zecimala = ''
+    
+    # Conversie parte întreagă
+    try:
+        parte_int = int(parte_intreaga)
+        text_intreg = numar_intreg_in_text(parte_int)
+    except:
+        return 'ZERO'
+    
+    # Conversie parte zecimală (cifră cu cifră)
+    if parte_zecimala:
+        text_zecimal = 'VIRGULA'
+        for cifra in parte_zecimala:
+            if cifra == '0':
+                text_zecimal += 'ZERO'
+            else:
+                text_zecimal += unitati[int(cifra)]
+        return text_intreg + text_zecimal
+    
+    return text_intreg
+
+def inlocuieste_placeholder_in_paragraf(paragraph, placeholders):
+    """
+    Înlocuiește placeholdere în paragraf păstrând formatarea
+    """
+    for key, value in placeholders.items():
+        if key in paragraph.text:
+            for run in paragraph.runs:
+                if key in run.text:
+                    run.text = run.text.replace(key, str(value))
+
+def inlocuieste_placeholder_in_tabel(table, placeholders):
+    """
+    Înlocuiește placeholdere în toate celulele tabelului
+    """
+    for row in table.rows:
+        for cell in row.cells:
+            for paragraph in cell.paragraphs:
+                inlocuieste_placeholder_in_paragraf(paragraph, placeholders)
+
+def genereaza_decont_cheltuieli(template_path='DECONT_DE_CHELTUIELI.docx', **date_frontend):
+    """
+    Generează decont de cheltuieli completând template-ul cu date din frontend
+    
+    Parametri:
+    - template_path: calea către template-ul Word (DECONT_DE_CHELTUIELI.docx)
+    - **date_frontend: dicționar cu date primite din frontend
+    
+    Placeholdere din document:
+    Date societate:
+    - {{DENUMIRE_SOCIETATE}} - denumirea societății
+    - {{ADRESA_SOCIETATE}} - adresa societății
+    - {{CAPITAL_SOCIETATE}} - capitalul social
+    - {{C_F_SOCIETATE}} - CIF/CUI
+    - {{R_C_SOCIETATE}} - nr. Registrul Comerțului
+    - {{TELEFON_SOCIETATE}} - telefon societate
+    
+    Date generale decont:
+    - {{NR_DECONT}} - numărul decontului
+    - {{DATA_DEC}} - data decontului
+    - {{NUME_SOFER}} - numele și prenumele persoanei
+    - {{FUNCTIA}} - funcția persoanei
+    - {{NR_ORDIN}} - numărul ordinului de deplasare
+    
+    Date deplasare:
+    - {{data_plecare}} - data plecării
+    - {{data_sosire}} - data sosirii
+    - {{ora_plecare}} - ora plecării
+    - {{ora_sosire}} - ora sosirii
+    
+    Date cheltuieli (pot fi multiple):
+    - {{nr_crt_chelt}} - număr curent cheltuială
+    - {{data_doc}} - data documentului justificativ
+    - {{nr_document}} - numărul documentului
+    - {{descriere_chelt}} - descrierea cheltuielii
+    - {{suma_cheltuiala}} - suma cheltuielii individuale
+    - {{moneda}} - moneda
+    
+    Totale:
+    - {{metoda_plata}} - metoda de plată
+    - {{suma_totala}} - suma totală
+    - {{suma_totala_cifre}} - suma totală în cifre
+    - {{suma_totala_litere}} - suma totală în litere
+    """
+    # Verificare existență template
+    if not os.path.exists(template_path):
+        raise FileNotFoundError(f"Template-ul '{template_path}' nu a fost găsit!")
+    
+    # Deschidere document template
+    doc = Document(template_path)
+    
+    # Sincronizare suma_totala și suma_totala_cifre (sunt același lucru)
+    if 'suma_totala' in date_frontend and 'suma_totala_cifre' not in date_frontend:
+        date_frontend['suma_totala_cifre'] = date_frontend['suma_totala']
+    elif 'suma_totala_cifre' in date_frontend and 'suma_totala' not in date_frontend:
+        date_frontend['suma_totala'] = date_frontend['suma_totala_cifre']
+    
+    # Auto-generare suma_totala_litere dacă suma_totala_cifre este prezentă
+    if 'suma_totala_cifre' in date_frontend and 'suma_totala_litere' not in date_frontend:
+        date_frontend['suma_totala_litere'] = numar_in_text_fara_spatii(date_frontend['suma_totala_cifre'])
+    
+    # Creează dicționar placeholdere cu {{ }}
+    placeholders = {}
+    for key, value in date_frontend.items():
+        placeholder_key = '{{' + key + '}}'
+        placeholders[placeholder_key] = value if value else ''
+    
+    # Înlocuire placeholdere în paragrafe
+    for paragraph in doc.paragraphs:
+        inlocuieste_placeholder_in_paragraf(paragraph, placeholders)
+    
+    # Înlocuire placeholdere în tabele
+    for table in doc.tables:
+        inlocuieste_placeholder_in_tabel(table, placeholders)
+    
+    # Înlocuire placeholdere în header și footer
+    for section in doc.sections:
+        # Header
+        header = section.header
+        for paragraph in header.paragraphs:
+            inlocuieste_placeholder_in_paragraf(paragraph, placeholders)
+        for table in header.tables:
+            inlocuieste_placeholder_in_tabel(table, placeholders)
+        
+        # Footer
+        footer = section.footer
+        for paragraph in footer.paragraphs:
+            inlocuieste_placeholder_in_paragraf(paragraph, placeholders)
+        for table in footer.tables:
+            inlocuieste_placeholder_in_tabel(table, placeholders)
+    
+    # Generare nume fișier: decont_cheltuieli_nr_decont.docx
+    nr_decont_safe = date_frontend.get('NR_DECONT', 'X').replace('/', '_').replace('\\', '_')
+    output_path = f'decont_cheltuieli_{nr_decont_safe}.docx'
+    
+    # Salvare document
+    doc.save(output_path)
+    print(f'Decontul de cheltuieli "{output_path}" a fost generat cu succes!')
+    return output_path
+
+# Exemplu de utilizare - simulează date primite din frontend
+if __name__ == '__main__':
+    # Date simulate din frontend
+    date_din_frontend = {
+        # Date societate
+        'DENUMIRE_SOCIETATE': 'SC TRANSPORT SRL',
+        'ADRESA_SOCIETATE': 'Str. Exemplu nr. 123, București, Sector 1',
+        'CAPITAL_SOCIETATE': '200.000 RON',
+        'C_F_SOCIETATE': 'RO12345678',
+        'R_C_SOCIETATE': 'J40/1234/2020',
+        'TELEFON_SOCIETATE': '0712345678',
+        
+        # Date generale decont
+        'NR_DECONT': '003/2026',
+        'DATA_DEC': '04.01.2026',
+        'NUME_SOFER': 'Ion Popescu',
+        'FUNCTIA': 'Șofer',
+        'NR_ORDIN': '001/2026',
+        
+        # Date deplasare
+        'data_plecare': '05.01.2026',
+        'data_sosire': '07.01.2026',
+        'ora_plecare': '08:00',
+        'ora_sosire': '18:30',
+        
+        # Date cheltuieli (exemplu pentru prima cheltuială)
+        'nr_crt_chelt': '1',
+        'data_doc': '05.01.2026',
+        'nr_document': 'FAC-12345',
+        'descriere_chelt': 'Combustibil',
+        'suma_cheltuiala': '450.00',
+        'moneda': 'RON',
+        
+        # Totale
+        'metoda_plata': 'Numerar',
+        'suma_totala': '1500.00'  # Același cu suma_totala_cifre, automat generat suma_totala_litere
+    }
+    
+    # Generare document
+    genereaza_decont_cheltuieli(**date_din_frontend)

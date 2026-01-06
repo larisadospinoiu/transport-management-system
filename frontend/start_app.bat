@@ -1,0 +1,3 @@
+@echo off
+echo Pornire Management Transport...
+start "" "%~dp0Management_Transport.exe"
